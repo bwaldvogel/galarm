@@ -1,20 +1,20 @@
 use std::time::{Duration, Instant};
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 
 use crate::timeout::Timeout;
 
 /// The countdown uses the monotonic clock, absolute timeouts the wall clock
 pub struct Now {
     pub instant: Instant,
-    pub zoned: Zoned,
+    pub zoned: ZonedDateTime,
 }
 
 impl Now {
     pub fn current() -> Self {
         Now {
             instant: Instant::now(),
-            zoned: Zoned::now(),
+            zoned: ZonedDateTime::now(),
         }
     }
 }
@@ -140,7 +140,7 @@ mod tests {
             instant: Instant::now(),
             zoned: date(2026, 10, 27)
                 .at(8, 0, 0, 0)
-                .to_zoned(TimeZone::UTC)
+                .to_zoned_datetime(TimeZone::UTC)
                 .unwrap(),
         }
     }

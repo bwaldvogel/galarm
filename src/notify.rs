@@ -3,9 +3,8 @@
 
 use std::collections::HashMap;
 
-use zbus::blocking::{Connection, MessageIterator};
-use zbus::zvariant::Value;
-use zbus::{MatchRule, message};
+use futures_lite::StreamExt;
+use zbus::{Connection, MatchRule, MessageStream, Variant, block_on, message};
 
 const DESTINATION: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -19,7 +18,7 @@ pub struct Notifier {
 impl Notifier {
     pub fn connect() -> zbus::Result<Self> {
         Ok(Notifier {
-            conn: Connection::session()?,
+            conn: block_on(Connection::session())?,
         })
     }
 
@@ -36,16 +35,16 @@ impl Notifier {
     ) -> zbus::Result<(u32, Listener)> {
         let rule = MatchRule::builder()
             .msg_type(message::Type::Signal)
-            .interface(INTERFACE)?
-            .build();
-        let signals = MessageIterator::for_match_rule(rule, &self.conn, None)?;
+            .interface(INTERFACE)
+            .build()?;
+        let signals = block_on(MessageStream::for_match_rule(rule, &self.conn, None))?;
 
         let actions: Vec<&str> = actions
             .iter()
             .flat_map(|&(key, label)| [key, label])
             .collect();
-        let hints = HashMap::from([("urgency", Value::U8(1))]); // normal
-        let reply = self.conn.call_method(
+        let hints = HashMap::from([("urgency", Variant::U8(1))]); // normal
+        let reply = block_on(self.conn.call_method(
             Some(DESTINATION),
             PATH,
             Some(INTERFACE),
@@ -60,19 +59,19 @@ impl Notifier {
                 hints,
                 NEVER_EXPIRES,
             ),
-        )?;
+        ))?;
         let id: u32 = reply.body().deserialize()?;
         Ok((id, Listener { id, signals }))
     }
 
     pub fn close(&self, id: u32) -> zbus::Result<()> {
-        self.conn.call_method(
+        block_on(self.conn.call_method(
             Some(DESTINATION),
             PATH,
             Some(INTERFACE),
             "CloseNotification",
             &id,
-        )?;
+        ))?;
         Ok(())
     }
 }
@@ -86,14 +85,17 @@ pub enum NotificationEvent {
 /// Yields the events of one notification; blocks until the next one
 pub struct Listener {
     id: u32,
-    signals: MessageIterator,
+    signals: MessageStream,
 }
 
 impl Iterator for Listener {
     type Item = NotificationEvent;
 
     fn next(&mut self) -> Option<NotificationEvent> {
-        for signal in self.signals.by_ref().flatten() {
+        while let Some(signal) = block_on(self.signals.next()) {
+            let Ok(signal) = signal else {
+                continue;
+            };
             let body = signal.body();
             let member = signal.header().member().map(|member| member.to_string());
             match member.as_deref() {

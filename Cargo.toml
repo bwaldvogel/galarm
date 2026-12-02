@@ -8,10 +8,11 @@ license = "MIT"
 repository = "https://github.com/bwaldvogel/galarm"
 
 [dependencies]
-jiff = "0.2"
+futures-lite = "2"
+jiff = "1.1"
 ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
-signal-hook = "0.4.5"
-zbus = "5"
+signal-hook = "0.4.6"
+zbus = "6.6"
 
 [profile.release]
 strip = true
