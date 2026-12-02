@@ -1,13 +1,13 @@
 use std::fmt;
 use std::time::Duration;
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use jiff::civil::Date;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Timeout {
     Countdown(Duration),
-    At(Zoned),
+    At(ZonedDateTime),
 }
 
 #[derive(Debug, PartialEq)]
@@ -23,7 +23,7 @@ impl std::error::Error for InvalidTimeout {}
 
 /// Parses relative timeouts like "5" (minutes), "1.5d", "1,2m", "1:12m" or "30sec"
 /// and absolute ones like "@17", "@12:30" or "@9pm".
-pub fn parse(s: &str, now: &Zoned) -> Result<Timeout, InvalidTimeout> {
+pub fn parse(s: &str, now: &ZonedDateTime) -> Result<Timeout, InvalidTimeout> {
     match s.strip_prefix('@') {
         Some(time) => parse_absolute(time, now).map(Timeout::At),
         None => parse_relative(s).map(Timeout::Countdown),
@@ -66,7 +66,7 @@ fn parse_relative(s: &str) -> Result<Duration, InvalidTimeout> {
     ))
 }
 
-fn parse_absolute(s: &str, now: &Zoned) -> Result<Zoned, InvalidTimeout> {
+fn parse_absolute(s: &str, now: &ZonedDateTime) -> Result<ZonedDateTime, InvalidTimeout> {
     let (hour, mut rest) = digits(s, 2).ok_or(InvalidTimeout)?;
     let mut hour: i8 = hour.parse().map_err(|_| InvalidTimeout)?;
     // "@14h" is the same as "@14"
@@ -104,7 +104,7 @@ fn parse_absolute(s: &str, now: &Zoned) -> Result<Zoned, InvalidTimeout> {
 
     let at = |date: Date, hour| {
         date.at(hour, minute, second, 0)
-            .to_zoned(now.time_zone().clone())
+            .to_zoned_datetime(now.time_zone().clone())
             .map_err(|_| InvalidTimeout)
     };
     let tomorrow = || now.date().tomorrow().map_err(|_| InvalidTimeout);
@@ -152,10 +152,10 @@ mod tests {
     use jiff::civil::date;
     use jiff::tz::TimeZone;
 
-    fn now() -> Zoned {
+    fn now() -> ZonedDateTime {
         date(2026, 10, 27)
             .at(8, 0, 0, 0)
-            .to_zoned(TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
             .unwrap()
     }
 
@@ -195,13 +195,13 @@ mod tests {
         let today = |h, m, s| {
             date(2026, 10, 27)
                 .at(h, m, s, 0)
-                .to_zoned(TimeZone::UTC)
+                .to_zoned_datetime(TimeZone::UTC)
                 .unwrap()
         };
         let tomorrow = |h, m, s| {
             date(2026, 10, 28)
                 .at(h, m, s, 0)
-                .to_zoned(TimeZone::UTC)
+                .to_zoned_datetime(TimeZone::UTC)
                 .unwrap()
         };
 
@@ -234,11 +234,11 @@ mod tests {
     fn absolute_timeout_at_midnight() {
         let midnight = date(2026, 10, 27)
             .at(0, 0, 0, 0)
-            .to_zoned(TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
             .unwrap();
         let tomorrow = date(2026, 10, 28)
             .at(0, 0, 0, 0)
-            .to_zoned(TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
             .unwrap();
 
         assert_eq!(parse("@0", &midnight), Ok(Timeout::At(midnight.clone())));
@@ -251,9 +251,12 @@ mod tests {
         // clocks go back one hour in the night to 2026-10-25
         let now = date(2026, 10, 24)
             .at(23, 0, 0, 0)
-            .to_zoned(berlin.clone())
+            .to_zoned_datetime(berlin.clone())
             .unwrap();
-        let end = date(2026, 10, 25).at(22, 0, 0, 0).to_zoned(berlin).unwrap();
+        let end = date(2026, 10, 25)
+            .at(22, 0, 0, 0)
+            .to_zoned_datetime(berlin)
+            .unwrap();
 
         assert_eq!(parse("@22", &now), Ok(Timeout::At(end)));
     }
